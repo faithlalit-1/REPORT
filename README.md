@@ -84,6 +84,18 @@ The optional `reveal-helper.py` process lets the **Go** button reveal a file in 
 python3 reveal-helper.py
 ```
 
+### Terminal panel (run Codex / Claude Code next to the records)
+
+In local mode a real terminal is always docked on the right side of the page (hidden only on screens narrower than 800px). It needs the helper: until the helper is running the panel shows how to start it, and it connects by itself once it is. The terminal opens in the folder you are browsing: the active tab's directory (`html/`, `text/`, `sql/`, `word/`, `excel/`) plus the folder chosen in the **Folder** control (**All folders** and **No folder** both mean the tab's own directory). Switching tab or folder switches the terminal to that folder.
+
+- The **codex** and **claude** buttons start that CLI in the current folder; **Restart** kills the shell and starts a fresh one.
+- Every folder gets its own shell. A shell you have typed in keeps running when you browse elsewhere (and survives a page reload) and is shown again when you come back; an untouched shell is closed as soon as you leave its folder.
+- `Ctrl+V` pastes, and `Ctrl+C` copies when text is selected (otherwise it interrupts as usual).
+- Windows needs one extra package: `pip install pywinpty`. The shell is `powershell.exe` on Windows and `$SHELL` elsewhere; set `RECORD_TERMINAL_SHELL` to override.
+- The panel is local-mode only. It is not available when the page is served by `server.py`.
+
+The terminal is a shell on your machine, so the helper guards it: it listens only on `127.0.0.1`, every terminal request needs a random token that changes each time the helper starts and is only handed to the helper's own terminal page, and requests with a foreign `Host` header are refused. The embedding page can only tell it which tab folder to show.
+
 ## Remote mode
 
 ### Requirements
@@ -190,4 +202,5 @@ File endpoints accept nested relative paths. The folder endpoint expects JSON su
 - `server.py` — authenticated remote API and static page server
 - `record.service` — systemd unit for automatic startup
 - `cloudflared-config.yml` — Cloudflare Tunnel ingress configuration reference
-- `reveal-helper.py` — optional local file-manager integration
+- `reveal-helper.py` — optional local helper: file-manager integration and the terminal panel
+- `vendor/xterm/` — bundled xterm.js (MIT) used by the terminal panel, so it works offline

@@ -438,6 +438,45 @@
     word-break: break-all;
   }
 
+  /* terminal panel docked on the right; the page content shifts left to make room */
+  :root { --term-w: clamp(380px, calc(100vw - 880px), 1100px); }
+  body.term-open { padding-right: var(--term-w); }
+  .term-panel {
+    position: fixed;
+    top: 0; right: 0; bottom: 0;
+    width: var(--term-w);
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    z-index: 5;
+  }
+  .term-panel[hidden] { display: none; }
+  .term-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: .35rem .6rem;
+    font-size: .82rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .term-panel iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #11151c; }
+  .term-panel iframe[hidden] { display: none; }
+  .term-offline { padding: 1rem; font-size: .85rem; color: var(--muted); }
+  .term-offline code {
+    display: inline-block;
+    background: var(--row-hover);
+    color: var(--text);
+    padding: .35rem .55rem;
+    border-radius: 6px;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    word-break: break-all;
+  }
+  @media (max-width: 800px) {  /* no room for a side panel */
+    .term-panel { display: none; }
+    body.term-open { padding-right: 0; }
+  }
+
   /* go-to-location button */
   .go-btn {
     color: var(--muted);
@@ -686,6 +725,18 @@
   </div>
 </dialog>
 
+<aside class="term-panel" id="termPanel" aria-label="Terminal" hidden>
+  <div class="term-head"><strong>Terminal</strong></div>
+  <div class="term-offline" id="termOffline">
+    <p>The terminal needs the reveal helper. On Windows double-click
+       <strong>start-reveal-helper.bat</strong> in the RECORD folder (macOS:
+       <strong>start-reveal-helper.command</strong>), or run:</p>
+    <p><code id="termOfflineCmd">python3 reveal-helper.py</code></p>
+    <p>It connects here by itself once the helper is running.</p>
+  </div>
+  <iframe id="termFrame" title="Terminal" hidden></iframe>
+</aside>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -744,6 +795,10 @@
   const helperCmd = document.getElementById("helperCmd");
   const helperCmdCopy = document.getElementById("helperCmdCopy");
   const helperClose = document.getElementById("helperClose");
+  const termPanel = document.getElementById("termPanel");
+  const termFrame = document.getElementById("termFrame");
+  const termOffline = document.getElementById("termOffline");
+  const termOfflineCmd = document.getElementById("termOfflineCmd");
 
   const searchInput = document.getElementById("searchInput");
   const searchInfo = document.getElementById("searchInfo");
@@ -995,6 +1050,7 @@
     }
     active.uploadFolder = active.folderFilter === "__all__" ? "" : active.folderFilter;
     folderSelect.value = active.folderFilter;
+    syncTerminalDir();
     updateFolderInfo();
     updateDefaultFolderChrome();
   }
@@ -1540,6 +1596,7 @@
     active.query = searchInput.value;        // remember query of the tab we leave
     active = collections[key];
     updateChrome();
+    syncTerminalDir();
     searchInput.value = active.query;
     if (!supportsFS) { renderUnsupported(); return; }
     if (active.handle && !active.loaded &&
@@ -2630,7 +2687,33 @@
     helperStateText.textContent = helperOnline ? "connected" : "not running";
     helperBtn.textContent = helperOnline ? "Recheck" : "How to start";
     if (announce) showToast(helperOnline ? "Reveal helper connected." : "Reveal helper isn't running.");
+    connectTerminal();
   }
+
+  /* ---------- terminal panel (right side) ----------
+     The helper serves the terminal page and runs the shells. All we tell it is
+     where we are: the active tab plus the folder picked in the Folder dropdown
+     ("All folders" / "No folder" = the tab's own folder). */
+  function syncTerminalDir() {
+    if (termPanel.hidden || !termFrame.getAttribute("src")) return;
+    termFrame.contentWindow.postMessage(
+      { type: "record-dir", dir: active.key, folder: active.uploadFolder || "" }, HELPER);
+  }
+  // The panel is always there in local mode. Until the helper answers it shows
+  // how to start it; after that the helper's terminal page is loaded into it.
+  function connectTerminal() {
+    if (termFrame.getAttribute("src")) return;  // already loaded; it reconnects by itself
+    if (!helperOnline) { termOfflineCmd.textContent = startCommand(); return; }
+    termOffline.hidden = true;
+    termFrame.hidden = false;
+    termFrame.src = HELPER + "/terminal?dir=" + encodeURIComponent(active.key) +
+      "&folder=" + encodeURIComponent(active.uploadFolder || "");
+  }
+  termFrame.addEventListener("load", syncTerminalDir);
+  // Notice the helper being started without the user having to click anything.
+  setInterval(async () => {
+    if (!remoteMode && !helperOnline && await pingHelper()) refreshHelper(false);
+  }, 4000);
 
   function startCommand() {
     const isWin = osInfo().isWin;
@@ -2839,6 +2922,7 @@
     active.folderFilter = folderSelect.value;
     active.uploadFolder = active.folderFilter === "__all__" ? "" : active.folderFilter;
     active.selected.clear();
+    syncTerminalDir();
     updateFolderInfo();
     updateDefaultFolderChrome();
     updateFilterChrome();
@@ -2870,7 +2954,11 @@
   updateChrome();
   tryRestore();
   if (remoteMode) helperBar.hidden = true;
-  else refreshHelper(false);
+  else {
+    termPanel.hidden = false;
+    document.body.classList.add("term-open");
+    refreshHelper(false);
+  }
 })();
 </script>
 </body>
